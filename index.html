@@ -6,7 +6,6 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <meta http-equiv="refresh" content="0; url=https://formation-penguin-than-normal.trycloudflare.com" />
   <title>Connecting to PC...</title>
   <style>
     body {
@@ -21,18 +20,37 @@
       text-align: center;
     }
     a { color: #60a5fa; }
-    .box { padding: 24px; max-width: 420px; }
+    .box { padding: 24px; max-width: 440px; }
     .meta { color: #8b949e; font-size: 12px; margin-top: 12px; }
   </style>
-  <script>
-    window.location.replace("https://formation-penguin-than-normal.trycloudflare.com");
-  </script>
 </head>
 <body>
   <div class="box">
-    <h2>Redirecting to your PC...</h2>
-    <p>If not redirected automatically, <a href="https://formation-penguin-than-normal.trycloudflare.com">click here to connect</a>.</p>
-    <p class="meta">Last updated: 2026-12-21 08:51 UTC</p>
+    <h2>Connecting to your PC...</h2>
+    <p id="msg">Fetching latest tunnel address...</p>
+    <p class="meta">Fallback updated: 2026-12-21 08:52 UTC</p>
   </div>
+  <script>
+    (async function () {
+      const fallback = "https://usb-exams-consumption-cult.trycloudflare.com";
+      const api = "https://api.github.com/repos/1998junaid-blip/my-remote-pc/contents/url.txt?ref=main" + "&t=" + Date.now();
+      let target = fallback;
+      try {
+        const res = await fetch(api, { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.content) {
+            const decoded = atob(data.content.replace(/\s/g, "")).trim();
+            if (decoded.startsWith("https://")) {
+              target = decoded;
+            }
+          }
+        }
+      } catch (e) {}
+      document.getElementById("msg").innerHTML =
+        'Redirecting... <a href="' + target + '">Click here if not redirected</a>';
+      window.location.replace(target);
+    })();
+  </script>
 </body>
 </html>
