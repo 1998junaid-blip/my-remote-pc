@@ -3,54 +3,203 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-  <meta http-equiv="Pragma" content="no-cache" />
-  <meta http-equiv="Expires" content="0" />
-  <title>Connecting to PC...</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Private Access Gate</title>
   <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #0f1117;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1b2234 0%, #0f1117 65%);
       color: #e6edf3;
+      height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      height: 100vh;
-      margin: 0;
-      text-align: center;
+      padding: 16px;
     }
-    a { color: #60a5fa; }
-    .box { padding: 24px; max-width: 440px; }
-    .meta { color: #8b949e; font-size: 12px; margin-top: 12px; }
+    .card {
+      width: 100%;
+      max-width: 380px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 14px;
+      padding: 32px 28px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .icon { font-size: 38px; margin-bottom: 12px; }
+    h1 { font-size: 21px; font-weight: 600; margin-bottom: 6px; }
+    .sub { font-size: 13px; color: #8b949e; margin-bottom: 22px; }
+    form { display: flex; flex-direction: column; gap: 12px; }
+    input[type="password"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 8px;
+      border: 1px solid #30363d;
+      background: #0d1117;
+      color: #e6edf3;
+      font-size: 15px;
+      outline: none;
+    }
+    input[type="password"]:focus { border-color: #3b82f6; }
+    .remember {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #8b949e;
+      cursor: pointer;
+      text-align: left;
+    }
+    button {
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      background: #2563eb;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: #1d4ed8; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .msg { margin-top: 14px; font-size: 13px; color: #8b949e; }
+    .err { color: #f87171; }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h2>Connecting to your PC...</h2>
-    <p id="msg">Fetching latest tunnel address...</p>
-    <p class="meta">Fallback updated: 2026-12-21 08:52 UTC</p>
+  <div class="card">
+    <div class="icon">🔒</div>
+    <h1>Encrypted Private Gate</h1>
+    <p class="sub">Enter your password to decrypt and connect to your PC</p>
+    <form id="gate-form">
+      <input id="pw" type="password" placeholder="Access Password" autocomplete="current-password" required autofocus />
+      <label class="remember">
+        <input id="remember" type="checkbox" />
+        <span>Remember unlock key on this device</span>
+      </label>
+      <button id="btn" type="submit">Unlock &amp; Connect</button>
+    </form>
+    <p id="status" class="msg"></p>
   </div>
+
   <script>
-    (async function () {
-      const fallback = "https://usb-exams-consumption-cult.trycloudflare.com";
-      const api = "https://api.github.com/repos/1998junaid-blip/my-remote-pc/contents/url.txt?ref=main" + "&t=" + Date.now();
-      let target = fallback;
+    const API_URL = "https://api.github.com/repos/1998junaid-blip/my-remote-pc/contents/url.enc?ref=main";
+    const STORAGE_KEY = "rd_gate_aes_key_v1";
+    const statusEl = document.getElementById("status");
+    const form = document.getElementById("gate-form");
+    const pwInput = document.getElementById("pw");
+    const rememberBox = document.getElementById("remember");
+    const btn = document.getElementById("btn");
+
+    if (new URLSearchParams(location.search).get("forget") === "1") {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+
+    function b64ToBytes(b64) {
+      const bin = atob(b64.replace(/\s/g, ""));
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr;
+    }
+
+    function bytesToB64(bytes) {
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    async function fetchEncryptedPayload() {
+      const res = await fetch(API_URL + "&t=" + Date.now(), { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not fetch encrypted address (" + res.status + ")");
+      const meta = await res.json();
+      const rawJson = atob(meta.content.replace(/\s/g, ""));
+      return JSON.parse(rawJson);
+    }
+
+    async function deriveKey(password, saltText) {
+      const enc = new TextEncoder();
+      const baseKey = await crypto.subtle.importKey(
+        "raw",
+        enc.encode(password),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: "PBKDF2",
+          salt: enc.encode(saltText),
+          iterations: 200000,
+          hash: "SHA-256",
+        },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        true,
+        ["decrypt"]
+      );
+    }
+
+    async function decryptWithKey(aesKey, payload) {
+      const iv = b64ToBytes(payload.iv);
+      const ct = b64ToBytes(payload.ct);
+      const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, aesKey, ct);
+      return new TextDecoder().decode(plainBuf).trim();
+    }
+
+    async function trySavedKey() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+      statusEl.className = "msg";
+      statusEl.textContent = "Saved device key found — decrypting...";
       try {
-        const res = await fetch(api, { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.content) {
-            const decoded = atob(data.content.replace(/\s/g, "")).trim();
-            if (decoded.startsWith("https://")) {
-              target = decoded;
-            }
-          }
+        const payload = await fetchEncryptedPayload();
+        const rawKey = b64ToBytes(saved);
+        const aesKey = await crypto.subtle.importKey("raw", rawKey, { name: "AES-GCM" }, false, ["decrypt"]);
+        const url = await decryptWithKey(aesKey, payload);
+        if (url.startsWith("https://")) {
+          statusEl.textContent = "Unlocked! Connecting to your PC...";
+          window.location.replace(url);
+          return;
         }
-      } catch (e) {}
-      document.getElementById("msg").innerHTML =
-        'Redirecting... <a href="' + target + '">Click here if not redirected</a>';
-      window.location.replace(target);
-    })();
+      } catch (e) {
+        localStorage.removeItem(STORAGE_KEY);
+        statusEl.textContent = "";
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      statusEl.className = "msg";
+      statusEl.textContent = "Decrypting tunnel address...";
+      try {
+        const payload = await fetchEncryptedPayload();
+        const aesKey = await deriveKey(pwInput.value, payload.s);
+        let url;
+        try {
+          url = await decryptWithKey(aesKey, payload);
+        } catch {
+          throw new Error("Invalid password.");
+        }
+        if (!url.startsWith("https://")) {
+          throw new Error("Decryption failed.");
+        }
+        if (rememberBox.checked) {
+          const exported = await crypto.subtle.exportKey("raw", aesKey);
+          localStorage.setItem(STORAGE_KEY, bytesToB64(new Uint8Array(exported)));
+        }
+        statusEl.textContent = "Unlocked! Redirecting to your PC...";
+        window.location.replace(url);
+      } catch (err) {
+        statusEl.className = "msg err";
+        statusEl.textContent = err.message || "Unlock failed.";
+        btn.disabled = false;
+      }
+    });
+
+    trySavedKey();
   </script>
 </body>
 </html>
